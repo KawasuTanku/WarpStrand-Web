@@ -5,8 +5,9 @@
 //   server -> client:  {"ch": "hello"|"room"|"stats"|"line"|"mail"|..., ...}
 //
 // Point WS_URL at a running WarpStrand-Server game socket.
-//   - ws://127.0.0.1:4000          (local dev, TLS off in server.yaml)
-//   - wss://play.warpstrand.example (prod, behind a TLS-terminating proxy)
+//   - ws://127.0.0.1:4000                 (local dev, TLS off in server.yaml)
+//   - wss://zen.warpstrand.example:4000   (prod: the game server serves TLS
+//                                          itself; must be wss:// from https pages)
 //
 // Tip for multi-user testing: open this page in several browser tabs / private
 // windows, each logs in as a different account, and you can see other players'

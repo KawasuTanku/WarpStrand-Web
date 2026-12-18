@@ -35,20 +35,30 @@ prompts `Password:` → send password → a `room` frame means you're in.
    ```bash
    python3 -m http.server 8080
    ```
-   For production, put them behind a TLS-terminating reverse proxy (Caddy/Nginx)
-   that also proxies the game WebSocket. See `deploy/Caddyfile.example`.
+   For production, serve them over HTTPS from any static web server.
 
-3. Point `config.js` `WS_URL` at the game socket (direct, or the proxied path
-   like `wss://play.warpstrand.example/ws`).
+3. Point `config.js` `WS_URL` at the game socket, e.g.
+   `wss://zen.warpstrand.example:4000`.
 
-## Production hosting (Caddy)
+## Production hosting
 
-`deploy/Caddyfile.example` serves the static client and reverse-proxies the
-game WebSocket (`/ws` -> `127.0.0.1:4000`) with TLS terminated by Caddy. Set
-the server's `allowed_origins` (in `server.yaml`) to the web page's origin,
-e.g. `"https://play.warpstrand.example"`, so the server's Origin allow-list
-(CSRF/credential-harvest defense) permits the web client while rejecting
-embedded cross-site sockets. The no-Origin Textual TUI is always allowed.
+The browser connects **directly** to the game server, which terminates TLS
+itself (`tls_cert`/`tls_key` in its `server.yaml`, renewed by an ACME tool;
+see WarpStrand-Server's `server.yaml.example`). No reverse proxy is needed for
+the game socket:
+
+- `WS_URL` must be `wss://` when the page is served over `https://` (browsers
+  block `ws://` from secure pages), and its host must match a name on the game
+  server's certificate.
+- Open the game port (e.g. 4000) in the firewall. Some strict networks only
+  allow 443; players there need another route.
+- Set the server's `allowed_origins` to the page's origin, e.g.
+  `"https://play.warpstrand.example"`. The browser sends that `Origin` on the
+  socket handshake and the server rejects any other site embedding the game
+  (credential-harvest defense). The no-Origin Textual TUI is always allowed.
+
+The static files themselves can be served by anything with HTTPS;
+`deploy/Caddyfile.example` shows a minimal static-only Caddy site.
 
 ## Files
 
@@ -57,10 +67,9 @@ embedded cross-site sockets. The no-Origin Textual TUI is always allowed.
 
 ## Notes / open items
 
-- **Origin allow-list (recommended before public hosting):** the server does not
-  yet validate the WebSocket `Origin` header. Add a check in
-  `_ws_handler` (server.py) so a rogue site can't embed the game and harvest
-  passwords via a hidden socket. Until then, only serve over trusted networks.
+- **Origin allow-list:** set `allowed_origins` on the game server before public
+  hosting (see above). Never put a proxy in front that rewrites `Origin`: that
+  makes every site look allowed.
 - The admin TUI uses a separate admin socket — never expose that to the web.
 - The wire protocol is the contract between this client and the server. If you
   add a new `ch` type on the server, surface/handle it here (unknown frames are
