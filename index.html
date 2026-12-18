@@ -565,8 +565,8 @@ function doLogin(mode) {
   if (!name) { $("li-msg").textContent = "enter a name"; return; }
   if (!pass) { $("li-msg").textContent = "enter a password"; return; }
   if (mode === "create") {
-    if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(name)) {
-      $("li-msg").textContent = "names: 1-16 letters, digits, _ or -, starting with a letter"; return;
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,15}$/.test(name)) {
+      $("li-msg").textContent = "names: 1-16 letters, digits or _, starting with a letter"; return;
     }
     if (pass.length < MIN_PASSWORD_LEN) {
       $("li-msg").textContent = "use at least " + MIN_PASSWORD_LEN + " characters"; return;
