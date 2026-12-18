@@ -379,7 +379,41 @@ function handleRedirect(m) {
 }
 
 // ---- login prompt handling ----
+const MIN_PASSWORD_LEN = 6;  // matches the server (world.MIN_PASSWORD_LEN)
+
 function handlePrompt(m) {
+  const text = m.text || "";
+  // Logged in with a temporary password: the server asks for a new one
+  // before the game starts, so it is answered from the login overlay.
+  if (loginState && (loginState.step === "pass" || loginState.step === "newpw-sent")
+      && /new password/i.test(text)) {
+    if (loginState.step === "newpw-sent") {
+      $("li-msg").textContent = "password rejected; try another (" + MIN_PASSWORD_LEN + "+ characters)";
+    } else {
+      $("li-msg").textContent = "that was a temporary password: type a NEW one and press ENTER";
+    }
+    $("li-pass").value = "";
+    loginState.step = "newpw";
+    return;
+  }
+  if (loginState && loginState.step === "newpw-sent" && /repeat/i.test(text)) {
+    ws.send(JSON.stringify({ line: loginState.newpass }));
+    loginState.step = "pass";
+    $("li-msg").textContent = "password changed";
+    return;
+  }
+  if (loginState && loginState.step === "create-pw") {
+    if (/repeat/i.test(text)) {
+      ws.send(JSON.stringify({ line: loginState.pass }));
+      loginState.step = "pass";
+      return;
+    }
+    if (/password/i.test(text)) {
+      $("li-msg").textContent = "password rejected (" + MIN_PASSWORD_LEN + "+ characters)";
+      loginState.step = "create-done";
+      return;
+    }
+  }
   if (loginState && loginState.step === "name" && /password/i.test(m.text || "")) {
     ws.send(JSON.stringify({ line: loginState.pass }));
     loginState.step = "pass";
@@ -399,7 +433,7 @@ function handlePrompt(m) {
     }
     if (/password/i.test(m.text || "")) {
       ws.send(JSON.stringify({ line: loginState.pass }));
-      loginState.step = "pass";
+      loginState.step = "create-pw";  // the server asks to repeat it next
       $("li-msg").textContent = "creating account…"; return;
     }
   }
@@ -519,9 +553,24 @@ inputEl.addEventListener("keydown", (e) => {
 function doLogin(mode) {
   const name = $("li-name").value.trim();
   const pass = $("li-pass").value;
+  if (loginState && loginState.step === "newpw") {
+    if (pass.length < MIN_PASSWORD_LEN) {
+      $("li-msg").textContent = "use at least " + MIN_PASSWORD_LEN + " characters"; return;
+    }
+    loginState.newpass = pass;
+    loginState.step = "newpw-sent";
+    ws.send(JSON.stringify({ line: pass }));
+    return;
+  }
   if (!name) { $("li-msg").textContent = "enter a name"; return; }
   if (!pass) { $("li-msg").textContent = "enter a password"; return; }
   if (mode === "create") {
+    if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(name)) {
+      $("li-msg").textContent = "names: 1-16 letters, digits, _ or -, starting with a letter"; return;
+    }
+    if (pass.length < MIN_PASSWORD_LEN) {
+      $("li-msg").textContent = "use at least " + MIN_PASSWORD_LEN + " characters"; return;
+    }
     $("li-msg").textContent = "creating account…";
     loginState = { name, pass, step: "create" };
     ws.send(JSON.stringify({ line: "new" }));

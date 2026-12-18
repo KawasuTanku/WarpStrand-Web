@@ -42,12 +42,14 @@ const exportsTail = `
 ;globalThis.__doLogin = doLogin;
 globalThis.__route = route;
 globalThis.__send = send;
+globalThis.__resetLogin = () => { loginState = null; };
 `;
 (0, eval)(scriptBody + exportsTail);
 const doLogin = globalThis.__doLogin;
 const route = globalThis.__route;
 const send = globalThis.__send;
 function routeMsg(msg) { route(msg); }
+function loginStateReset() { globalThis.__resetLogin(); }
 
 function assert(cond, label) {
   if (!cond) { console.error("FAIL: " + label); process.exit(1); }
@@ -127,3 +129,35 @@ els["log"].scrollHeight = 1000; els["log"].scrollTop = 800; els["log"].clientHei
 routeMsg({ ch: "line", text: "new line at bottom" });
 // nearBottom = 1000 - 800 - 200 = 0 < 40 -> true -> scrollTop set to scrollHeight
 assert(els["log"].scrollTop === 1000, "auto-scrolls to bottom when reader is at bottom");
+
+// ---------- TEST: create account answers the repeat-password prompt ----------
+console.log("\n=== create flow: repeat password ===");
+sent.length = 0;
+els["li-name"].value = "bad name"; els["li-pass"].value = "secret99";
+doLogin("create");
+assert(sent.length === 0 && /names/.test(els["li-msg"].textContent), "invalid name refused before sending");
+els["li-name"].value = "Newbie"; els["li-pass"].value = "abc";
+doLogin("create");
+assert(sent.length === 0 && /at least 6/.test(els["li-msg"].textContent), "short password refused before sending");
+els["li-pass"].value = "secret99";
+doLogin("create");
+routeMsg({ ch: "prompt", field: "name", text: "New name: " });
+routeMsg({ ch: "prompt", field: "secret", text: "New password: " });
+routeMsg({ ch: "prompt", field: "secret", text: "Repeat password: " });
+assert(JSON.stringify(sent.map(s => s.line)) === JSON.stringify(["new", "Newbie", "secret99", "secret99"]),
+       "sends new, name, password, password again");
+
+// ---------- TEST: temporary password -> forced change from the overlay ----------
+console.log("\n=== login with temporary password ===");
+loginStateReset();
+sent.length = 0;
+els["li-name"].value = "Evac"; els["li-pass"].value = "temp-pass-1";
+doLogin("login");
+routeMsg({ ch: "prompt", field: "secret", text: "Password: " });
+routeMsg({ ch: "prompt", field: "secret", text: "New password: " });
+assert(/NEW one/.test(els["li-msg"].textContent) && els["li-pass"].value === "", "asks for a new password in the overlay");
+els["li-pass"].value = "my-new-pass";
+doLogin("login");
+routeMsg({ ch: "prompt", field: "secret", text: "Repeat password: " });
+assert(JSON.stringify(sent.map(s => s.line)) === JSON.stringify(["Evac", "temp-pass-1", "my-new-pass", "my-new-pass"]),
+       "sends temp password, then the new one twice");
